@@ -12,11 +12,34 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 
-from .const import CONF_DAILY_INTERVAL, CONF_TARIFF_INTERVAL, DOMAIN
+from .const import (
+    CONF_DAILY_INTERVAL,
+    CONF_TARIFF_INTERVAL,
+    DOMAIN,
+    MIN_DAILY_INTERVAL,
+    MIN_TARIFF_INTERVAL,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [Platform.SENSOR]
+
+
+def _interval(entry: ConfigEntry, key: str, default: int, minimum: int) -> int:
+    """Return a refresh interval in minutes, raised to the minimum if needed."""
+    value = int(entry.options.get(key, entry.data.get(key, default)))
+    if value < minimum:
+        # Saved before the minimum was raised: poll no faster than allowed.
+        _LOGGER.warning(
+            "%s of %s minutes is below the minimum of %s; using %s. "
+            "Change it in the integration's options to remove this warning",
+            key,
+            value,
+            minimum,
+            minimum,
+        )
+        return minimum
+    return value
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -51,11 +74,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Set API object and config options, using options flow values if they exist
     hass.data[DOMAIN][entry.entry_id] = {
         "client": glowmarkt,
-        CONF_DAILY_INTERVAL: entry.options.get(
-            CONF_DAILY_INTERVAL, entry.data.get(CONF_DAILY_INTERVAL, 15)
+        CONF_DAILY_INTERVAL: _interval(
+            entry, CONF_DAILY_INTERVAL, 15, MIN_DAILY_INTERVAL
         ),
-        CONF_TARIFF_INTERVAL: entry.options.get(
-            CONF_TARIFF_INTERVAL, entry.data.get(CONF_TARIFF_INTERVAL, 60)
+        CONF_TARIFF_INTERVAL: _interval(
+            entry, CONF_TARIFF_INTERVAL, 60, MIN_TARIFF_INTERVAL
         ),
     }
     _LOGGER.debug(
