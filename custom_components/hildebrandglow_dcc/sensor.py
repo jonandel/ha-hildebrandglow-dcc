@@ -215,6 +215,19 @@ async def daily_data(hass: HomeAssistant, resource) -> float:
         return None
 
 
+def tariff_value(tariff, name: str) -> float | None:
+    """Return a tariff value (rate or standing_charge) in pounds, if Glowmarkt sent it.
+
+    Glowmarkt sometimes sends a tariff without a rate or standing charge
+    (issue #60), so a missing or empty value is None, not an error.
+    """
+    try:
+        pence = float(getattr(tariff.current_rates, name).value)
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return pence / 100
+
+
 async def tariff_data(hass: HomeAssistant, resource):
     """Get tariff data from the API."""
     try:
@@ -393,11 +406,14 @@ class Standing(CoordinatorEntity, SensorEntity):
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
         if self.coordinator.data:
-            value = (
-                float(self.coordinator.data.current_rates.standing_charge.value) / 100
-            )
-            self._attr_native_value = round(value, 4)
+            value = tariff_value(self.coordinator.data, "standing_charge")
+            self._attr_native_value = None if value is None else round(value, 4)
             self.async_write_ha_state()
+
+    @property
+    def available(self) -> bool:
+        """Unavailable when Glowmarkt's tariff has no standing charge."""
+        return super().available and self._attr_native_value is not None
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -436,9 +452,14 @@ class Rate(CoordinatorEntity, SensorEntity):
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
         if self.coordinator.data:
-            value = float(self.coordinator.data.current_rates.rate.value) / 100
-            self._attr_native_value = round(value, 4)
+            value = tariff_value(self.coordinator.data, "rate")
+            self._attr_native_value = None if value is None else round(value, 4)
             self.async_write_ha_state()
+
+    @property
+    def available(self) -> bool:
+        """Unavailable when Glowmarkt's tariff has no unit rate."""
+        return super().available and self._attr_native_value is not None
 
     @property
     def device_info(self) -> DeviceInfo:
