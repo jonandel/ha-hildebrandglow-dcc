@@ -75,7 +75,7 @@ If the data being shown is wrong, check the Bright app first. If it is also wron
 
 ## Integration Settings
 
-Once the integration is running, there is an options (settings 'cog') next to the 'Hildebrand Glow (DCC)' Hub - this lets you change the frequency at which the integration pulls the data.  Values less than five minutes are not allowed.
+Once the integration is running, there is an options (settings 'cog') next to the 'Hildebrand Glow (DCC)' Hub - this lets you change the frequency at which the integration pulls the data.  The daily refresh can't be set below 15 minutes, nor the tariff refresh below 30: meter readings reach Glow every 30 minutes at best, tariffs change at most daily, and faster polling only adds load on the Glow API. If an older install was set lower, the integration uses the minimum and logs a warning until you change the setting.
 - Daily_refresh: This is the usage data from your meter (ie readings) - is updated at most every 30 mins on the DCC
 - Tarrif_refresh: This is the daily standing charge, and tarrif data - Unless you are on a complex tarrif, this will be mainly static for days.
   

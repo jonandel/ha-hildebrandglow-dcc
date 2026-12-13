@@ -13,7 +13,13 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResult
 
-from .const import CONF_DAILY_INTERVAL, CONF_TARIFF_INTERVAL, DOMAIN
+from .const import (
+    CONF_DAILY_INTERVAL,
+    CONF_TARIFF_INTERVAL,
+    DOMAIN,
+    MIN_DAILY_INTERVAL,
+    MIN_TARIFF_INTERVAL,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -139,11 +145,11 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             daily_interval = user_input.get(CONF_DAILY_INTERVAL)
             tariff_interval = user_input.get(CONF_TARIFF_INTERVAL)
             
-            daily_interval = int(daily_interval) if daily_interval is not None else 1
-            tariff_interval = int(tariff_interval) if tariff_interval is not None else 1
-
-            if daily_interval < 5 or tariff_interval < 5:
-                errors["base"] = "Intervals of less than 5 minutes are not allowed to protect the Hildebrand Glow API from being overloaded."
+            # Protects the Glowmarkt API from being overloaded.
+            if daily_interval is None or int(daily_interval) < MIN_DAILY_INTERVAL:
+                errors[CONF_DAILY_INTERVAL] = "daily_interval_too_short"
+            if tariff_interval is None or int(tariff_interval) < MIN_TARIFF_INTERVAL:
+                errors[CONF_TARIFF_INTERVAL] = "tariff_interval_too_short"
             
             if not errors:
                 return self.async_create_entry(data=user_input)
