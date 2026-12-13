@@ -32,19 +32,6 @@ from .const import CONF_DAILY_INTERVAL, CONF_TARIFF_INTERVAL, DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 
-def tariff_value(tariff, name: str) -> float | None:
-    """Return a tariff value (rate or standing_charge) in pounds, if Glowmarkt sent it.
-
-    Glowmarkt sometimes sends a tariff without a rate or standing charge
-    (issue #60), so a missing or empty value is None, not an error.
-    """
-    try:
-        pence = float(getattr(tariff.current_rates, name).value)
-    except (AttributeError, TypeError, ValueError):
-        return None
-    return pence / 100
-
-
 # --- COORDINATOR CLASSES ---
 
 
@@ -227,6 +214,19 @@ async def daily_data(hass: HomeAssistant, resource) -> float:
     except Exception as ex:
         _LOGGER.exception("Unexpected exception: %s. Please open an issue", ex)
         return None
+
+
+def tariff_value(tariff, name: str) -> float | None:
+    """Return a tariff value (rate or standing_charge) in pounds, if Glowmarkt sent it.
+
+    Glowmarkt sometimes sends a tariff without a rate or standing charge
+    (issue #60), so a missing or empty value is None, not an error.
+    """
+    try:
+        pence = float(getattr(tariff.current_rates, name).value)
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return pence / 100
 
 
 async def tariff_data(hass: HomeAssistant, resource):
