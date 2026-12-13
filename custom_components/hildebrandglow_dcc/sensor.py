@@ -31,6 +31,14 @@ from .const import CONF_DAILY_INTERVAL, CONF_TARIFF_INTERVAL, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
+# Hildebrand ask for a DCC catch-up at most once every 30 minutes per resource,
+# since 30 minutes is the finest granularity of the data. Readings can still
+# refresh more often.
+CATCHUP_MIN_INTERVAL = timedelta(minutes=30)
+# HA can fire a refresh up to a second early, so allow a little slack or a
+# 30 minute refresh interval would skip every other catch-up.
+CATCHUP_TOLERANCE = timedelta(seconds=30)
+
 # --- COORDINATOR CLASSES ---
 
 
@@ -40,6 +48,7 @@ class DataCoordinator(DataUpdateCoordinator):
     def __init__(self, hass: HomeAssistant, glowmarkt_resource, daily_interval):
         """Initialize daily data coordinator."""
         self.resource = glowmarkt_resource
+        self._last_catchup: datetime | None = None
         super().__init__(
             hass,
             _LOGGER,
@@ -47,13 +56,26 @@ class DataCoordinator(DataUpdateCoordinator):
             update_interval=timedelta(minutes=daily_interval),
         )
 
+    def _catchup_due(self) -> bool:
+        """Return True, and note the time, if a catch-up may be requested now."""
+        now = dt_util.utcnow()
+        if (
+            self._last_catchup is not None
+            and now - self._last_catchup < CATCHUP_MIN_INTERVAL - CATCHUP_TOLERANCE
+        ):
+            return False
+        self._last_catchup = now
+        return True
+
     async def _async_update_data(self):
         """Fetch data from daily usage API endpoint."""
         _LOGGER.debug(
             "DataCoordinator updating for resource %s", self.resource.classifier
         )
         try:
-            value = await daily_data(self.hass, self.resource)
+            value = await daily_data(
+                self.hass, self.resource, catchup=self._catchup_due()
+            )
             # If value is None, do not raise an exception,
             # which allows the coordinator to keep its previous state.
             if value is None:
@@ -137,27 +159,36 @@ def device_name(resource, virtual_entity) -> str:
     return name
 
 
-async def daily_data(hass: HomeAssistant, resource) -> float:
-    """Get Summ for the day from the API."""
+async def daily_data(hass: HomeAssistant, resource, catchup: bool = True) -> float:
+    """Get Summ for the day from the API.
+
+    ``catchup`` asks Glowmarkt to pull any missing readings from the DCC
+    first. DataCoordinator limits it to once per CATCHUP_MIN_INTERVAL.
+    """
     _LOGGER.debug("Fetching today's data")
     now = dt_util.utcnow()
     utc_offset = -int(dt_util.now().utcoffset().total_seconds() / 60)
     _LOGGER.debug("UTC offset is: %s", utc_offset)
 
-    try:
-        await hass.async_add_executor_job(resource.catchup)
-        _LOGGER.debug(
-            "Successful GET to https://api.glowmarkt.com/api/v0-1/resource/%s/catchup",
-            resource.id,
-        )
-    except HTTPError as ex:
-        _LOGGER.error("HTTP Error: %s, Status Code: %s", ex, ex.response.status_code)
-    except Timeout as ex:
-        _LOGGER.error("Timeout: %s", ex)
-    except ConnectionError as ex:
-        _LOGGER.error("Cannot connect: %s", ex)
-    except Exception as ex:  # pylint: disable=broad-except
-        _LOGGER.exception("Unexpected exception: %s. Please open an issue", ex)
+    if catchup:
+        try:
+            await hass.async_add_executor_job(resource.catchup)
+            _LOGGER.debug(
+                "Successful GET to https://api.glowmarkt.com/api/v0-1/resource/%s/catchup",
+                resource.id,
+            )
+        except HTTPError as ex:
+            _LOGGER.error(
+                "HTTP Error: %s, Status Code: %s", ex, ex.response.status_code
+            )
+        except Timeout as ex:
+            _LOGGER.error("Timeout: %s", ex)
+        except ConnectionError as ex:
+            _LOGGER.error("Cannot connect: %s", ex)
+        except Exception as ex:  # pylint: disable=broad-except
+            _LOGGER.exception("Unexpected exception: %s. Please open an issue", ex)
+    else:
+        _LOGGER.debug("Skipping catch-up for %s, requested recently", resource.id)
     t_from = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(
         minutes=utc_offset
     )
