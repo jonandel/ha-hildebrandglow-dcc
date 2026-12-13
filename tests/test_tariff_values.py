@@ -54,6 +54,7 @@ def test_sensor_unavailable_without_value(cls, tariff, expected):
     resource = SimpleNamespace(id="res-1", classifier="electricity.consumption")
     entity = cls(coordinator, resource, SimpleNamespace(name=None))
     entity.async_write_ha_state = MagicMock()
-    entity._handle_coordinator_update()  # pylint: disable=protected-access
+    # pylint: disable-next=protected-access
+    entity._handle_coordinator_update()  # skipcq: PYL-W0212
     assert entity.native_value == expected
     assert entity.available is (expected is not None)
