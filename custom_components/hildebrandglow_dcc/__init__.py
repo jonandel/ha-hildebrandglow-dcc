@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 import logging
 
 from glowmarkt import BrightClient
@@ -11,12 +12,17 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers.event import async_track_time_interval
 
 from .const import CONF_DAILY_INTERVAL, CONF_TARIFF_INTERVAL, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [Platform.SENSOR]
+
+# Glowmarkt tokens expire after 7 days and pyglowmarkt never renews them, so
+# the client signs in again once a day, well before expiry.
+TOKEN_REFRESH_INTERVAL = timedelta(days=1)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -65,8 +71,32 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
 
+    async def _async_refresh_token(_now: datetime) -> None:
+        await async_refresh_token(hass, glowmarkt)
+
+    entry.async_on_unload(
+        async_track_time_interval(hass, _async_refresh_token, TOKEN_REFRESH_INTERVAL)
+    )
+
     _LOGGER.debug("Finished async_setup_entry successfully.")
     return True
+
+
+async def async_refresh_token(hass: HomeAssistant, glowmarkt) -> None:
+    """Sign in again so the token never reaches its 7 day expiry.
+
+    On failure the old token is kept and the next attempt is a day later.
+    """
+    try:
+        glowmarkt.token = await hass.async_add_executor_job(glowmarkt.authenticate)
+    except Exception as ex:  # pylint: disable=broad-except
+        _LOGGER.warning(
+            "Could not renew the Glowmarkt token, will try again in %s: %s",
+            TOKEN_REFRESH_INTERVAL,
+            ex,
+        )
+    else:
+        _LOGGER.debug("Renewed Glowmarkt token")
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
