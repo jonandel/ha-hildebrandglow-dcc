@@ -31,7 +31,6 @@ from .const import CONF_DAILY_INTERVAL, CONF_TARIFF_INTERVAL, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-
 # --- COORDINATOR CLASSES ---
 
 
