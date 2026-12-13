@@ -22,7 +22,8 @@ class CountingResource:
         """Count a catch-up."""
         self.catchups += 1
 
-    def get_readings(self, *_args, **_kwargs):
+    @staticmethod
+    def get_readings(*_args, **_kwargs):
         """No readings."""
         return []
 
