@@ -22,7 +22,7 @@ class CountingResource:
         """Count a catch-up."""
         self.catchups += 1
 
-    def get_readings(self, *args, **kwargs):
+    def get_readings(self, *_args, **_kwargs):
         """No readings."""
         return []
 
@@ -36,7 +36,7 @@ async def test_catchup_at_most_every_30_minutes(hass: HomeAssistant):
         with patch.object(
             sensor.dt_util, "utcnow", return_value=start + timedelta(minutes=minutes)
         ):
-            await coordinator._async_update_data()  # pylint: disable=protected-access
+            await coordinator.async_refresh()
     assert resource.catchups == 3
 
 
@@ -50,5 +50,5 @@ async def test_catchup_every_poll_at_30_minutes(hass: HomeAssistant):
         # come up to a second short of 30 minutes after the last.
         when = start + poll * timedelta(minutes=30, seconds=-1)
         with patch.object(sensor.dt_util, "utcnow", return_value=when):
-            await coordinator._async_update_data()  # pylint: disable=protected-access
+            await coordinator.async_refresh()
     assert resource.catchups == 5
