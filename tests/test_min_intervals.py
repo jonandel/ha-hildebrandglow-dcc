@@ -21,6 +21,7 @@ def _entry(options):
     )
 
 
+@pytest.mark.usefixtures("enable_custom_integrations")
 @pytest.mark.parametrize(
     ("daily", "tariff", "errors"),
     [
@@ -37,9 +38,7 @@ def _entry(options):
         ),
     ],
 )
-async def test_options_minimums(
-    hass: HomeAssistant, enable_custom_integrations, daily, tariff, errors
-):
+async def test_options_minimums(hass: HomeAssistant, daily, tariff, errors):
     """The options form rejects intervals below the minimums, per field."""
     entry = _entry({CONF_DAILY_INTERVAL: 30, CONF_TARIFF_INTERVAL: 60})
     entry.add_to_hass(hass)
